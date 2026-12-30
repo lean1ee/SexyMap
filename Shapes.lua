@@ -354,7 +354,7 @@ function mod:ApplyShape(shape)
 	end
 	sm.buttons:UpdateDraggables()
 end
-if sm.API.isForever then
+if sm.API.isForever and MinimapCluster and MinimapCluster.UpdateMinimapConfig then
 	-- Forever changes mask textures when toggling on/off rotating minimap
 	hooksecurefunc(MinimapCluster, "UpdateMinimapConfig", function()
 		mod:ApplyShape()

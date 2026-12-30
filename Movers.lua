@@ -136,6 +136,7 @@ end
 function mod:EnableCaptureBarMover()
 	if SexyMapCaptureBarMover then return end
 	local UIWidgetBelowMinimapContainerFrame = UIWidgetBelowMinimapContainerFrame
+	if not UIWidgetBelowMinimapContainerFrame then return end
 
 	local frame = CreateFrame("Frame", "SexyMapCaptureBarMover")
 	if self.db.moverPositions.capturebar then
@@ -155,6 +156,10 @@ function mod:EnableCaptureBarMover()
 	frame:SetMovable(true)
 
 	local function SetNewPoint(self)
+		if InCombatLockdown() and self.IsProtected and self:IsProtected() then
+			sm.compat.RunOutOfCombat("Mover_CaptureBar", SetNewPoint, self)
+			return
+		end
 		ClearAllPoints(self)
 		SetPoint(self, "TOPRIGHT", frame, "TOPRIGHT")
 	end
@@ -182,6 +187,7 @@ end
 function mod:EnableTopWidgetMover()
 	if SexyMapTopCenterWidgetMover then return end
 	local UIWidgetTopCenterContainerFrame = UIWidgetTopCenterContainerFrame
+	if not UIWidgetTopCenterContainerFrame then return end
 
 	local frame = CreateFrame("Frame", "SexyMapTopCenterWidgetMover")
 	if self.db.moverPositions.topWidget then
@@ -201,6 +207,10 @@ function mod:EnableTopWidgetMover()
 	frame:SetMovable(true)
 
 	local function SetNewPoint(self)
+		if InCombatLockdown() and self.IsProtected and self:IsProtected() then
+			sm.compat.RunOutOfCombat("Mover_TopWidget", SetNewPoint, self)
+			return
+		end
 		ClearAllPoints(self)
 		SetPoint(self, "TOP", frame, "TOP")
 	end

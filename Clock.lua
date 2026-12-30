@@ -51,7 +51,7 @@ local options = {
 			max = 30,
 			step = 1,
 			bigStep = 1,
-			get = function() return mod.db.fontsize or select(2, TimeManagerClockTicker:GetFont()) end,
+			get = function() return mod.db.fontsize or (TimeManagerClockTicker and select(2, TimeManagerClockTicker:GetFont())) or 12 end,
 			set = function(info, v)
 				mod.db.fontsize = v
 				mod:UpdateLayout()
@@ -89,8 +89,10 @@ local options = {
 			get = function()
 				if mod.db.fontColor.r then
 					return mod.db.fontColor.r, mod.db.fontColor.g, mod.db.fontColor.b, mod.db.fontColor.a
-				else
+				elseif TimeManagerClockTicker then
 					return TimeManagerClockTicker:GetTextColor()
+				else
+					return 1, 1, 1, 1
 				end
 			end,
 			set = function(info, r, g, b, a)
@@ -170,7 +172,9 @@ local options = {
 			end,
 			set = function(info, v)
 				sm.buttons.db.visibilitySettings.TimeManagerClockButton = v
-				TimeManagerClockButton:SetParent(Minimap) -- Activate the hooksecurefunc we defined in Buttons.lua -- sm.buttons:ChangeFrameVisibility(TimeManagerClockButton, v)
+				if TimeManagerClockButton then
+					TimeManagerClockButton:SetParent(Minimap) -- Activate the hooksecurefunc we defined in Buttons.lua -- sm.buttons:ChangeFrameVisibility(TimeManagerClockButton, v)
+				end
 			end,
 			disabled = function()
 				return not sm.buttons.db.controlVisibility
@@ -209,6 +213,17 @@ end
 function mod:OnEnable()
 	sm.core:RegisterModuleOptions("Clock", options, L["Clock"])
 
+	if not TimeManagerClockButton or not TimeManagerClockTicker then
+		if C_AddOns and C_AddOns.LoadAddOn then
+			C_AddOns.LoadAddOn("Blizzard_TimeManager")
+		elseif LoadAddOn then
+			LoadAddOn("Blizzard_TimeManager")
+		end
+	end
+	if not TimeManagerClockButton or not TimeManagerClockTicker then
+		return
+	end
+
 	sm.core.font.ClearAllPoints(TimeManagerClockTicker)
 	sm.core.font.SetAllPoints(TimeManagerClockTicker)
 	if MiniMapMailFrame then
@@ -243,17 +258,20 @@ function mod:OnLoadingScreenOver()
 end
 
 function mod:UpdateLayout()
+	if not TimeManagerClockButton or not TimeManagerClockTicker then
+		return
+	end
 	sm.core.button.ClearAllPoints(TimeManagerClockButton)
 	sm.core.button.SetPoint(TimeManagerClockButton, "TOP", Minimap, "BOTTOM", mod.db.xOffset, mod.db.yOffset)
 	TimeManagerClockButton:SetBackdropColor(mod.db.bgColor.r, mod.db.bgColor.g, mod.db.bgColor.b, mod.db.bgColor.a)
 	TimeManagerClockButton:SetBackdropBorderColor(mod.db.borderColor.r, mod.db.borderColor.g, mod.db.borderColor.b, mod.db.borderColor.a)
 	local a, b = GameFontHighlightSmall:GetFont()
 	local flags = nil
-	if mod.db.monochrome and mod.db.outline ~= "NONE" then
+	if mod.db.monochrome and mod.db.outline and mod.db.outline ~= "NONE" then
 		flags = "MONOCHROME," .. mod.db.outline
 	elseif mod.db.monochrome then
 		flags = "MONOCHROME"
-	elseif mod.db.outline ~= "NONE" then
+	elseif mod.db.outline and mod.db.outline ~= "NONE" then
 		flags = mod.db.outline
 	end
 	sm.core.font.SetFont(TimeManagerClockTicker, mod.db.font and media:Fetch("font", mod.db.font) or a, mod.db.fontsize or b, flags)

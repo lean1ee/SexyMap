@@ -305,8 +305,10 @@ function mod:OnEnable()
 		zoneTextButton:SetScript("OnEnter", function(f) -- Minimap.lua line 68 function "Minimap_SetTooltip" as of wow 9.0.1
 			tt:SetOwner(f, "ANCHOR_LEFT")
 			local pvpType, _, factionName = GetZonePVPInfo()
-			local zoneName = GetZoneText()
-			local subzoneName = GetSubZoneText()
+			pvpType = sm.compat.SafeString(pvpType, "")
+			factionName = sm.compat.SafeString(factionName, "")
+			local zoneName = sm.compat.SafeString(GetZoneText(), "")
+			local subzoneName = sm.compat.SafeString(GetSubZoneText(), "")
 			if subzoneName == zoneName then
 				subzoneName = ""
 			end
@@ -362,18 +364,35 @@ function mod:OnLoadingScreenOver()
 	self:ZoneChanged()
 end
 
-function mod:UpdateLayout()
+local function applyZoneTextPosition()
+	if not zoneTextButton then return end
 	zoneTextButton:ClearAllPoints()
 	zoneTextButton:SetPoint("BOTTOM", Minimap, "TOP", mod.db.xOffset, mod.db.yOffset)
+end
+
+local function applyZoneTextSize()
+	if not zoneTextButton or not zoneTextFont then return end
+	local width = max(zoneTextFont:GetUnboundedStringWidth() + 16, mod.db.width or 0)
+	zoneTextButton:SetWidth(width)
+	zoneTextButton:SetHeight(zoneTextFont:GetStringHeight() + 10)
+end
+
+function mod:UpdateLayout()
+	if not zoneTextButton then return end
+	if InCombatLockdown() and zoneTextButton:IsProtected() then
+		sm.compat.RunOutOfCombat("ZoneText_Layout", applyZoneTextPosition)
+	else
+		applyZoneTextPosition()
+	end
 	zoneTextButton:SetBackdropColor(mod.db.bgColor.r, mod.db.bgColor.g, mod.db.bgColor.b, mod.db.bgColor.a)
 	zoneTextButton:SetBackdropBorderColor(mod.db.borderColor.r, mod.db.borderColor.g, mod.db.borderColor.b, mod.db.borderColor.a)
 	local a, b = GameFontNormal:GetFont()
 	local flags = nil
-	if mod.db.monochrome and mod.db.outline ~= "NONE" then
+	if mod.db.monochrome and mod.db.outline and mod.db.outline ~= "NONE" then
 		flags = "MONOCHROME," .. mod.db.outline
 	elseif mod.db.monochrome then
 		flags = "MONOCHROME"
-	elseif mod.db.outline ~= "NONE" then
+	elseif mod.db.outline and mod.db.outline ~= "NONE" then
 		flags = mod.db.outline
 	end
 	zoneTextFont:SetFont(mod.db.font and media:Fetch("font", mod.db.font) or a, mod.db.fontsize or b, flags)
@@ -384,18 +403,21 @@ end
 do
 	local GetMinimapZoneText, GetZonePVPInfo = GetMinimapZoneText, C_PvP and C_PvP.GetZonePVPInfo or GetZonePVPInfo
 	function mod:ZoneChanged()
-		local text = GetMinimapZoneText()
+		if not zoneTextButton or not zoneTextFont then return end
+		local text = sm.compat.SafeString(GetMinimapZoneText(), "")
 		zoneTextFont:SetText(text)
 
-		local width = max(zoneTextFont:GetUnboundedStringWidth() + 16, mod.db.width or 0)
-		zoneTextButton:SetWidth(width)
-		zoneTextButton:SetHeight(zoneTextFont:GetStringHeight() + 10)
+		if InCombatLockdown() and zoneTextButton:IsProtected() then
+			sm.compat.RunOutOfCombat("ZoneText_Size", applyZoneTextSize)
+		else
+			applyZoneTextSize()
+		end
 
 		if mod.db.fontColor.r then
 			zoneTextFont:SetTextColor(mod.db.fontColor.r, mod.db.fontColor.g, mod.db.fontColor.b, mod.db.fontColor.a)
 		else
 			-- Minimap.lua line 47 function "Minimap_Update" as of wow 9.0.1
-			local pvpType = GetZonePVPInfo()
+			local pvpType = sm.compat.SafeString(GetZonePVPInfo(), "")
 			if pvpType == "sanctuary" then
 				--local c = frame.db.profile.zoneTextConfig.colorSanctuary
 				--zoneTextFont:SetTextColor(c[1], c[2], c[3], c[4])

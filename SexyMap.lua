@@ -2,6 +2,104 @@
 local name, sm = ...
 sm.core = {}
 
+sm.compat = {}
+do
+	local compat = sm.compat
+	local unpack = unpack
+	local select = select
+	local tremove = tremove
+
+	function compat.IsSecret(val)
+		local fn = _G.issecretvalue
+		if fn then
+			return not not fn(val)
+		end
+		return false
+	end
+
+	function compat.IsValueAccessible(val)
+		local fn = _G.canaccessvalue
+		if fn then
+			return not not fn(val)
+		end
+		return not compat.IsSecret(val)
+	end
+
+	function compat.SafeNumber(val, default)
+		if compat.IsValueAccessible(val) and type(val) == "number" then
+			return val
+		end
+		return default
+	end
+
+	function compat.SafeString(val, default)
+		if compat.IsValueAccessible(val) and type(val) == "string" then
+			return val
+		end
+		return default
+	end
+
+	local combatFrame = CreateFrame("Frame")
+	local combatQueue = {}
+	local combatOrder = {}
+	local entryPool = {}
+
+	combatFrame:SetScript("OnEvent", function(self)
+		self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+		local count = #combatOrder
+		for i = 1, count do
+			local key = combatOrder[i]
+			combatOrder[i] = nil
+			local entry = combatQueue[key]
+			if entry then
+				combatQueue[key] = nil
+				local fn = entry.func
+				local n = entry.n or 0
+				if n > 0 then
+					fn(unpack(entry, 1, n))
+				else
+					fn()
+				end
+				for j = 1, n do
+					entry[j] = nil
+				end
+				entry.func = nil
+				entry.n = nil
+				entryPool[#entryPool + 1] = entry
+			end
+		end
+	end)
+
+	function compat.RunOutOfCombat(key, func, ...)
+		if not func then return end
+		if not InCombatLockdown() then
+			func(...)
+			return
+		end
+		if key == nil then
+			key = func
+		end
+		local n = select("#", ...)
+		local entry = combatQueue[key]
+		if not entry then
+			entry = tremove(entryPool) or {}
+			combatQueue[key] = entry
+			combatOrder[#combatOrder + 1] = key
+		else
+			local prevN = entry.n or 0
+			for i = n + 1, prevN do
+				entry[i] = nil
+			end
+		end
+		entry.func = func
+		entry.n = n
+		for i = 1, n do
+			entry[i] = select(i, ...)
+		end
+		combatFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+	end
+end
+
 local mod = sm.core
 local L = sm.L
 
@@ -38,11 +136,20 @@ local temporaryScale
 local profileName
 if RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled() then
 	local characterName, characterSurname = UnitNameUnmodified("player")
-	profileName = characterName .. " " .. characterSurname
+	characterName = characterName or "Unknown"
+	if characterSurname and characterSurname ~= "" then
+		profileName = characterName .. " " .. characterSurname
+	else
+		profileName = characterName
+	end
 else
 	local characterRealm = GetRealmName()
-	local characterName = UnitNameUnmodified("player")
-	profileName = characterName .. "-" .. characterRealm
+	local characterName = UnitNameUnmodified("player") or "Unknown"
+	if characterRealm and characterRealm ~= "" then
+		profileName = characterName .. "-" .. characterRealm
+	else
+		profileName = characterName
+	end
 end
 
 mod.options = {
@@ -386,7 +493,7 @@ function mod:PLAYER_LOGIN()
 
 	-- Configure slash handler
 	SlashCmdList.SexyMap = function()
-		Settings.OpenToCategory(categoryID)
+		sm.compat.RunOutOfCombat("OpenSettings", Settings.OpenToCategory, categoryID)
 	end
 	SLASH_SexyMap1 = "/minimap"
 	SLASH_SexyMap2 = "/sexymap"
@@ -554,11 +661,13 @@ function mod:SetupMap()
 	if mod.db.rotate then
 		C_CVar.SetCVar("rotateMinimap", 1)
 	end
-	hooksecurefunc(MinimapCluster, "SetRotateMinimap", function()
-		if mod.db.rotate then
-			C_CVar.SetCVar("rotateMinimap", 1)
-		end
-	end)
+	if MinimapCluster and MinimapCluster.SetRotateMinimap then
+		hooksecurefunc(MinimapCluster, "SetRotateMinimap", function()
+			if mod.db.rotate then
+				C_CVar.SetCVar("rotateMinimap", 1)
+			end
+		end)
+	end
 
 	Minimap:SetScript("OnDragStart", function(f) if f:IsMovable() then f:StartMoving() end end)
 	Minimap:SetScript("OnDragStop", function(f)
@@ -611,8 +720,10 @@ end
 -- SexyMap:ExitHUD() -- Call this when you want to exit HUD mode
 function public:ExitHUD()
 	temporaryScale = nil
-	mod.frame.ClearAllPoints(Minimap)
-	mod.frame.SetPoint(Minimap, mod.db.point, UIParent, mod.db.relpoint, mod.db.x, mod.db.y)
+	if mod.db.point then
+		mod.frame.ClearAllPoints(Minimap)
+		mod.frame.SetPoint(Minimap, mod.db.point, UIParent, mod.db.relpoint, mod.db.x, mod.db.y)
+	end
 	mod.frame.SetScale(Minimap, mod.db.scale or (MinimapNorthTag and 1 or 1.1))
 	Minimap:SetClampedToScreen(mod.db.clamp)
 	Minimap:SetSize(140, 140)

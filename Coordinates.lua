@@ -7,6 +7,8 @@ local L = sm.L
 
 local media = LibStub("LibSharedMedia-3.0")
 local coordFrame, coordsText
+local updateCoords
+local running = false
 
 local options = {
 	type = "group",
@@ -188,7 +190,7 @@ local options = {
 			max = 1,
 			step = 0.1,
 			get = function()
-				return mod.db.updateRate
+				return mod.db.updateRate or 1
 			end,
 			set = function(info, v)
 				mod.db.updateRate = v
@@ -200,11 +202,12 @@ local options = {
 			order = 12,
 			values = {"70,70", "70.1, 70.1", "70.11, 70.11"},
 			get = function(info, v)
-				if v == 1 and mod.db.coordPrecision == "%d,%d" then
+				local precision = mod.db.coordPrecision or "%d,%d"
+				if v == 1 and precision == "%d,%d" then
 					return true
-				elseif v == 2 and mod.db.coordPrecision == "%.1f, %.1f" then
+				elseif v == 2 and precision == "%.1f, %.1f" then
 					return true
-				elseif v == 3 and mod.db.coordPrecision == "%.2f, %.2f" then
+				elseif v == 3 and precision == "%.2f, %.2f" then
 					return true
 				end
 			end,
@@ -294,13 +297,24 @@ function mod:CreateFrame()
 		local GetPlayerMapPosition = C_Map.GetPlayerMapPosition
 		local GetBestMapForUnit = C_Map.GetBestMapForUnit
 		local CTimerAfter = C_Timer.After
-		local function updateCoords()
-			local uiMapID = GetBestMapForUnit"player"
+		updateCoords = function()
+			if not mod.db.enabled then
+				running = false
+				return
+			end
+			local uiMapID = sm.compat.SafeNumber(GetBestMapForUnit("player"))
 			if uiMapID then
 				local tbl = GetPlayerMapPosition(uiMapID, "player")
-				if tbl then
-					CTimerAfter(mod.db.updateRate, updateCoords)
-					coordsText:SetFormattedText(mod.db.coordPrecision, tbl.x*100, tbl.y*100)
+				if tbl and sm.compat.IsValueAccessible(tbl) then
+					local x = sm.compat.SafeNumber(tbl.x)
+					local y = sm.compat.SafeNumber(tbl.y)
+					if x and y then
+						CTimerAfter(mod.db.updateRate or 1, updateCoords)
+						coordsText:SetFormattedText(mod.db.coordPrecision or "%d,%d", x * 100, y * 100)
+					else
+						CTimerAfter(5, updateCoords)
+						coordsText:SetText("0,0")
+					end
 				else
 					CTimerAfter(5, updateCoords)
 					coordsText:SetText("0,0")
@@ -310,14 +324,19 @@ function mod:CreateFrame()
 				coordsText:SetText("0,0")
 			end
 		end
-		updateCoords()
 	end
 
 	coordFrame:Show()
 	self:Update()
+	if not running and updateCoords then
+		running = true
+		updateCoords()
+	end
 end
 
 function mod:Update()
+	if not coordFrame then return end
+	coordFrame:ClearAllPoints()
 	coordFrame:SetPoint("CENTER", Minimap, "BOTTOM", mod.db.xOffset, mod.db.yOffset)
 
 	if mod.db.borderColor then
@@ -335,20 +354,21 @@ function mod:Update()
 		coordsText:SetTextColor(c.r or 1, c.g or 1, c.b or 1, c.a or 1)
 	end
 
-	local _, b = coordsText:GetFont()
+	local a, b = coordsText:GetFont()
 	local flags = nil
-	if mod.db.monochrome and mod.db.outline ~= "NONE" then
+	if mod.db.monochrome and mod.db.outline and mod.db.outline ~= "NONE" then
 		flags = "MONOCHROME," .. mod.db.outline
 	elseif mod.db.monochrome then
 		flags = "MONOCHROME"
-	elseif mod.db.outline ~= "NONE" then
+	elseif mod.db.outline and mod.db.outline ~= "NONE" then
 		flags = mod.db.outline
 	end
-	coordsText:SetFont(media:Fetch("font", mod.db.font), mod.db.fontSize or b, flags)
+	coordsText:SetFont(mod.db.font and media:Fetch("font", mod.db.font) or a, mod.db.fontSize or b, flags)
 
-	if mod.db.coordPrecision == "%.2f, %.2f" then
+	local precision = mod.db.coordPrecision or "%d,%d"
+	if precision == "%.2f, %.2f" then
 		coordsText:SetText("99.99, 99.99")
-	elseif mod.db.coordPrecision == "%.1f, %.1f" then
+	elseif precision == "%.1f, %.1f" then
 		coordsText:SetText("99.9, 99.9")
 	else
 		coordsText:SetText("99, 99")

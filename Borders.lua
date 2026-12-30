@@ -36,7 +36,8 @@ local presets, userPresets = {}, {}
 
 local function RotateTexture(self, inc, set)
 	if type(inc) == "string" then
-		local bearing = GetPlayerFacing()
+		local bearing = sm.compat.SafeNumber(GetPlayerFacing())
+		if not bearing then return end
 		if inc == "normal" then
 			bearing = bearing * -1
 		end
@@ -1094,21 +1095,27 @@ function mod:UpdateBorder()
 		else
 			MinimapBackdrop:Show()
 			if sm.API.isForever then -- We shrink the minimap so we gotta shrink the border also
-				sm.core.texture.SetSize(MinimapCompassTexture, 168, 168)
-				sm.core.texture.ClearAllPoints(MinimapCompassTexture)
-				sm.core.texture.SetPoint(MinimapCompassTexture, "CENTER", Minimap, "CENTER", 0, 0)
-				sm.core.texture.SetSize(MinimapCompassTextureUnderlay, 168, 168)
-				sm.core.texture.ClearAllPoints(MinimapCompassTextureUnderlay)
-				sm.core.texture.SetPoint(MinimapCompassTextureUnderlay, "CENTER", Minimap, "CENTER", 0, 0)
+				if MinimapCompassTexture then
+					sm.core.texture.SetSize(MinimapCompassTexture, 168, 168)
+					sm.core.texture.ClearAllPoints(MinimapCompassTexture)
+					sm.core.texture.SetPoint(MinimapCompassTexture, "CENTER", Minimap, "CENTER", 0, 0)
+				end
+				if MinimapCompassTextureUnderlay then
+					sm.core.texture.SetSize(MinimapCompassTextureUnderlay, 168, 168)
+					sm.core.texture.ClearAllPoints(MinimapCompassTextureUnderlay)
+					sm.core.texture.SetPoint(MinimapCompassTextureUnderlay, "CENTER", Minimap, "CENTER", 0, 0)
+				end
 			else
-				sm.core.texture.SetSize(MinimapCompassTexture, 157, 168)
-				sm.core.texture.ClearAllPoints(MinimapCompassTexture)
-				sm.core.texture.SetPoint(MinimapCompassTexture, "CENTER", Minimap, "CENTER", 0, 0)
+				if MinimapCompassTexture then
+					sm.core.texture.SetSize(MinimapCompassTexture, 157, 168)
+					sm.core.texture.ClearAllPoints(MinimapCompassTexture)
+					sm.core.texture.SetPoint(MinimapCompassTexture, "CENTER", Minimap, "CENTER", 0, 0)
+				end
 			end
 		end
 	end
 end
-if sm.API.isForever then
+if sm.API.isForever and MinimapCluster and MinimapCluster.UpdateMinimapConfig then
 	-- Forever changes sizes when toggling on/off rotating minimap
 	hooksecurefunc(MinimapCluster, "UpdateMinimapConfig", function()
 		mod:UpdateBorder()

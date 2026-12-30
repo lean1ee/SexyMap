@@ -1,0 +1,9 @@
+# External libraries (synced locally, not tracked in git)
+# Libs/LibStub.lua, Libs/CallbackHandler-1.0/, and Libs/LibDataBroker-1.1/ remain tracked.
+Libs/AceConfigDialog-3.0/
+Libs/AceConfigRegistry-3.0/
+Libs/AceGUI-3.0/
+Libs/AceGUI-3.0-SharedMediaWidgets/
+Libs/LibDBIcon-1.0/
+Libs/LibDDI-1.0/
+Libs/LibSharedMedia-3.0/

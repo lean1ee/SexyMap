@@ -9,6 +9,7 @@ local ldbi = LibStub("LibDBIcon-1.0")
 local moving, ButtonFadeOut
 
 local animFrames = {}
+local fadeOutAnims = setmetatable({}, { __mode = "k" })
 local blizzButtons = {
 	GameTimeFrame = L["Calendar"],
 	MiniMapTracking = L["Tracking Button"],
@@ -29,20 +30,25 @@ local dynamicButtons = {
 	ExpansionLandingPageMinimapButton = sm.API.isRetail and L.omniumFolioButton or nil,
 }
 
-local buttonNicknames = {
-	[Minimap.ZoomIn] = "MinimapZoomIn",
-	[Minimap.ZoomOut] = "MinimapZoomOut",
-	[MinimapCluster.Tracking] = "MiniMapTracking",
-	[MinimapCluster.IndicatorFrame.MailFrame] = "MiniMapMailFrame",
-	[GameTimeFrame] = "GameTimeFrame", -- Just here to change parent to Minimap in :NewFrame
-	[MinimapCluster.Tracking.Button] = "none", -- Prevent error when being passed to :NewFrame
-}
+local buttonNicknames = {}
+local function addNickname(frame, nickname)
+	if frame then
+		buttonNicknames[frame] = nickname
+	end
+end
+
+addNickname(Minimap and Minimap.ZoomIn, "MinimapZoomIn")
+addNickname(Minimap and Minimap.ZoomOut, "MinimapZoomOut")
+addNickname(MinimapCluster and MinimapCluster.Tracking, "MiniMapTracking")
+addNickname(MinimapCluster and MinimapCluster.IndicatorFrame and MinimapCluster.IndicatorFrame.MailFrame, "MiniMapMailFrame")
+addNickname(GameTimeFrame, "GameTimeFrame") -- Just here to change parent to Minimap in :NewFrame
+addNickname(MinimapCluster and MinimapCluster.Tracking and MinimapCluster.Tracking.Button, "none") -- Prevent error when being passed to :NewFrame
 
 if sm.API.isRetail then
-	buttonNicknames[MinimapCluster.InstanceDifficulty] = "MiniMapInstanceDifficulty"
-	buttonNicknames[MinimapCluster.IndicatorFrame.CraftingOrderFrame] = "CraftingOrder"
+	addNickname(MinimapCluster and MinimapCluster.InstanceDifficulty, "MiniMapInstanceDifficulty")
+	addNickname(MinimapCluster and MinimapCluster.IndicatorFrame and MinimapCluster.IndicatorFrame.CraftingOrderFrame, "CraftingOrder")
 else
-	buttonNicknames[MinimapCluster.DielFrame] = "DayNight"
+	addNickname(MinimapCluster and MinimapCluster.DielFrame, "DayNight")
 end
 
 local options = {
@@ -243,6 +249,13 @@ function mod:OnInitialize(profile)
 			lockDragging = false,
 			controlVisibility = true
 		}
+	else
+		if profile.buttons.radius == nil then
+			profile.buttons.radius = 10
+		end
+		if profile.buttons.scale == nil then
+			profile.buttons.scale = 1
+		end
 	end
 
 	self.db = profile.buttons
@@ -393,11 +406,15 @@ function mod:OnEnable()
 			mod:UpdateDraggables(ExpansionLandingPageMinimapButton)
 		end)
 	else
-		hooksecurefunc(MinimapCluster, "SetEditModeScale", function()
-			sm.core.button.SetScale(MinimapCluster.DielFrame, 1)
-			sm.core.button.ClearAllPoints(MinimapCluster.DielFrame)
-			mod:UpdateDraggables(MinimapCluster.DielFrame)
-		end)
+		if MinimapCluster and MinimapCluster.SetEditModeScale then
+			hooksecurefunc(MinimapCluster, "SetEditModeScale", function()
+				if MinimapCluster.DielFrame then
+					sm.core.button.SetScale(MinimapCluster.DielFrame, 1)
+					sm.core.button.ClearAllPoints(MinimapCluster.DielFrame)
+					mod:UpdateDraggables(MinimapCluster.DielFrame)
+				end
+			end)
+		end
 	end
 
 	sm.core:RegisterModuleOptions("Buttons", options, L["Buttons"])
@@ -446,7 +463,10 @@ do
 			local f = animFrames[i]
 			local n = buttonNicknames[f] or f:GetName()
 			if not mod.db.visibilitySettings[n] or mod.db.visibilitySettings[n] == "hover" then
-				f.sexyMapFadeOut:Stop()
+				local fadeOut = fadeOutAnims[f]
+				if fadeOut then
+					fadeOut:Stop()
+				end
 
 				local anim = KillAnimation(n, f)
 
@@ -461,9 +481,14 @@ do
 	function mod:HideAllButtons()
 		if not mod.db.controlVisibility or moving then return end
 		local focus = GetMouseFocus and GetMouseFocus() or GetMouseFoci and GetMouseFoci()[1] -- Minimap or Minimap icons including nil checks to compensate for other addons
-		if focus and not focus:IsForbidden() and ((focus:GetName() == "Minimap") or (focus:GetParent() and focus:GetParent():GetName() and focus:GetParent():GetName():find("Mini[Mm]ap"))) then
-			fadeStop = true
-			return
+		if focus and not focus:IsForbidden() then
+			local focusName = sm.compat.SafeString(focus:GetName())
+			local parent = focus:GetParent()
+			local parentName = parent and not parent:IsForbidden() and sm.compat.SafeString(parent:GetName()) or nil
+			if focusName == "Minimap" or (parentName and parentName:find("Mini[Mm]ap")) then
+				fadeStop = true
+				return
+			end
 		end
 		fadeStop = false
 
@@ -472,8 +497,11 @@ do
 			local n = buttonNicknames[f] or f:GetName()
 
 			if not mod.db.visibilitySettings[n] or mod.db.visibilitySettings[n] == "hover" then
-				if n ~= "GameTimeFrame" or (n == "GameTimeFrame" and C_Calendar.GetNumPendingInvites() < 1) then
-					f.sexyMapFadeOut:Play()
+				if n ~= "GameTimeFrame" or (n == "GameTimeFrame" and (C_Calendar and C_Calendar.GetNumPendingInvites and C_Calendar.GetNumPendingInvites() or 0) < 1) then
+					local fadeOut = fadeOutAnims[f]
+					if fadeOut then
+						fadeOut:Play()
+					end
 
 					KillAnimation(n, f)
 				end
@@ -495,22 +523,24 @@ do
 	hideFrame.Layout = function() end
 	Minimap.Layout = hideFrame.Layout
 	function mod:NewFrame(f)
+		if not f then return end
 		local n = buttonNicknames[f] or f:GetName()
 		-- Only add Blizz buttons & LibDBIcon buttons
-		if blizzButtons[n] or dynamicButtons[n] or n:find("LibDBIcon") then
+		if n and (blizzButtons[n] or dynamicButtons[n] or n:find("LibDBIcon")) then
 			-- Create the animation
-			f.sexyMapFadeOut = f:CreateAnimationGroup()
-			local smAlphaAnimOut = f.sexyMapFadeOut:CreateAnimation("Alpha")
+			local fadeOut = f:CreateAnimationGroup()
+			fadeOutAnims[f] = fadeOut
+			local smAlphaAnimOut = fadeOut:CreateAnimation("Alpha")
 			smAlphaAnimOut:SetOrder(1)
 			smAlphaAnimOut:SetDuration(0.2)
 			smAlphaAnimOut:SetFromAlpha(1)
 			smAlphaAnimOut:SetToAlpha(0)
 			smAlphaAnimOut:SetStartDelay(1)
-			f.sexyMapFadeOut:SetToFinalAlpha(true)
+			fadeOut:SetToFinalAlpha(true)
 
 			-- Work around issues with buttons that have a pulse/fade ring animation.
 			if n == "ExpansionLandingPageMinimapButton" then
-				f.sexyMapFadeOut:SetScript("OnFinished", OnFinished)
+				fadeOut:SetScript("OnFinished", OnFinished)
 			end
 			-- These frames are parented to MinimapCluster, if the map scale is changed they won't drag properly, so we parent to Minimap
 			if n == "MiniMapInstanceDifficulty" or n == "GuildInstanceDifficulty" or n == "MiniMapChallengeMode" then
@@ -564,6 +594,11 @@ do
 
 	local frameParents = {} -- Store the original button parents for restoration
 	function mod:ChangeFrameVisibility(frame, vis)
+		if not frame then return end
+		if InCombatLockdown() and frame.IsProtected and frame:IsProtected() and (vis == "never" or frameParents[frame]) then
+			sm.compat.RunOutOfCombat("Vis_" .. tostring(frame), mod.ChangeFrameVisibility, mod, frame, vis)
+			return
+		end
 		if vis == "always" then
 			if frameParents[frame] then
 				sm.core.button.SetParent(frame, frameParents[frame])
@@ -619,9 +654,9 @@ do
 	end
 
 	local setPosition = function(frame, angle)
-		local radius = (Minimap:GetWidth() / 2) + mod.db.radius
+		local radius = (Minimap:GetWidth() / 2) + (mod.db.radius or 10)
 		local bx, by = sm.shapes:GetPosition(angle, radius)
-		frame:SetScale(mod.db.scale)
+		frame:SetScale(mod.db.scale or 1)
 
 		frame:ClearAllPoints()
 		frame:SetPoint("CENTER", Minimap, "CENTER", bx, by)
@@ -645,7 +680,10 @@ do
 			local f = animFrames[i]
 			local n = buttonNicknames[f] or f:GetName()
 			if not mod.db.visibilitySettings[n] or mod.db.visibilitySettings[n] == "hover" then
-				f.sexyMapFadeOut:Stop()
+				local fadeOut = fadeOutAnims[f]
+				if fadeOut then
+					fadeOut:Stop()
+				end
 
 				local anim = KillAnimation(n, f)
 
@@ -669,10 +707,7 @@ do
 		frame:RegisterForDrag("LeftButton")
 		if altFrame then
 			frame:SetScript("OnDragStart", function()
-				if mod.db.lockDragging or not mod.db.allowDragging then return end
-
-				moving = altFrame
-				dragFrame:SetScript("OnUpdate", updatePosition)
+				OnDragStart(altFrame)
 			end)
 		else
 			frame:SetScript("OnDragStart", OnDragStart)
@@ -718,16 +753,28 @@ end
 --
 
 do
-	local buttonTable = {
-		Minimap, TimeManagerClockButton, GameTimeFrame, MinimapCluster.Tracking, MinimapCluster.Tracking.Button,
-		Minimap.ZoomIn, Minimap.ZoomOut, AddonCompartmentFrame, MinimapCluster.IndicatorFrame.MailFrame,
-	}
+	local buttonTable = {}
+	local function addButtonFrame(frame)
+		if frame then
+			buttonTable[#buttonTable+1] = frame
+		end
+	end
+
+	addButtonFrame(Minimap)
+	addButtonFrame(TimeManagerClockButton)
+	addButtonFrame(GameTimeFrame)
+	addButtonFrame(MinimapCluster and MinimapCluster.Tracking)
+	addButtonFrame(MinimapCluster and MinimapCluster.Tracking and MinimapCluster.Tracking.Button)
+	addButtonFrame(Minimap and Minimap.ZoomIn)
+	addButtonFrame(Minimap and Minimap.ZoomOut)
+	addButtonFrame(AddonCompartmentFrame)
+	addButtonFrame(MinimapCluster and MinimapCluster.IndicatorFrame and MinimapCluster.IndicatorFrame.MailFrame)
 	if sm.API.isRetail then
-		buttonTable[#buttonTable+1] = MinimapCluster.InstanceDifficulty
-		buttonTable[#buttonTable+1] = MinimapCluster.IndicatorFrame.CraftingOrderFrame
-		buttonTable[#buttonTable+1] = ExpansionLandingPageMinimapButton
+		addButtonFrame(MinimapCluster and MinimapCluster.InstanceDifficulty)
+		addButtonFrame(MinimapCluster and MinimapCluster.IndicatorFrame and MinimapCluster.IndicatorFrame.CraftingOrderFrame)
+		addButtonFrame(ExpansionLandingPageMinimapButton)
 	else
-		buttonTable[#buttonTable+1] = MinimapCluster.DielFrame
+		addButtonFrame(MinimapCluster and MinimapCluster.DielFrame)
 	end
 
 	function mod:AddButton(_, button)
@@ -738,7 +785,7 @@ do
 		if not mod.db.controlVisibility then return end
 		local vis = mod.db.visibilitySettings.GameTimeFrame
 		if not vis or vis == "hover" then
-			if C_Calendar.GetNumPendingInvites() < 1 then
+			if (C_Calendar and C_Calendar.GetNumPendingInvites and C_Calendar.GetNumPendingInvites() or 0) < 1 then
 				mod:ChangeFrameVisibility(GameTimeFrame, "hover")
 			else
 				mod:ChangeFrameVisibility(GameTimeFrame, "always")
@@ -748,12 +795,17 @@ do
 
 	function mod:StartFrameGrab()
 		for i = 1, #buttonTable do
-			mod:NewFrame(buttonTable[i])
+			if buttonTable[i] then
+				mod:NewFrame(buttonTable[i])
+			end
 		end
 
 		local ldbiTbl = ldbi:GetButtonList()
 		for i = 1, #ldbiTbl do
-			mod:NewFrame(ldbi:GetMinimapButton(ldbiTbl[i]))
+			local btn = ldbi:GetMinimapButton(ldbiTbl[i])
+			if btn then
+				mod:NewFrame(btn)
+			end
 		end
 		ldbi.RegisterCallback(mod, "LibDBIcon_IconCreated", "AddButton")
 
