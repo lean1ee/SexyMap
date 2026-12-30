@@ -216,3 +216,7 @@ L.bagDirUp = "Вверх"
 L.bagDirDown = "Вниз"
 L.bagTooltipHint = "ЛКМ — открыть/закрыть контейнер\nПеретаскивание — переместить по миникарте"
 L.bagAltClickHint = "Alt + ПКМ: убрать в контейнер / вернуть на миникарту"
+
+-- Edit Mode
+L.useEditMode = "Использовать режим редактирования Blizzard"
+L.useEditModeDesc = "Привязать миникарту к блоку режима редактирования Blizzard (MinimapCluster), чтобы перемещать её через Edit Mode вместо прямого перетаскивания."

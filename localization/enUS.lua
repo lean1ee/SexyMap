@@ -243,3 +243,7 @@ L.bagDirUp = "Up"
 L.bagDirDown = "Down"
 L.bagTooltipHint = "Click to toggle button bag\nDrag to move around minimap"
 L.bagAltClickHint = "Alt + Right-Click: toggle Button Bag"
+
+-- Edit Mode
+L.useEditMode = "Use Blizzard Edit Mode"
+L.useEditModeDesc = "Anchor the minimap to Blizzard's Edit Mode frame (MinimapCluster) so you can move it using Edit Mode instead of dragging the minimap directly."

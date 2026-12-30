@@ -25,7 +25,7 @@ local function onShow(self)
 
 	self.prevMinimapAlpha = Minimap:GetAlpha()
 	self.prevMinimapMouse = Minimap:IsMouseEnabled()
-	if not sm.core.db or not sm.core.db.point then
+	if not sm.core.db or (not sm.core.db.point and not sm.core.db.useEditMode) then
 		local p, relTo, rp, x, y = Minimap:GetPoint()
 		self.prevPoint, self.prevRelTo, self.prevRelPoint, self.prevX, self.prevY = p, relTo, rp, x, y
 	else
@@ -63,7 +63,7 @@ local function onHide(self, force)
 	end
 
 	SexyMap:ExitHUD()
-	if self.prevPoint and (not sm.core.db or not sm.core.db.point) then
+	if self.prevPoint and (not sm.core.db or (not sm.core.db.point and not sm.core.db.useEditMode)) then
 		SexyMap:SetPoint(self.prevPoint, self.prevRelTo or UIParent, self.prevRelPoint, self.prevX, self.prevY)
 	end
 	Minimap:SetAlpha(self.prevMinimapAlpha or 1)

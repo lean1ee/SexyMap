@@ -133,6 +133,35 @@ mod.frame:SetScript("OnEvent", function(_, event, ...)
 end)
 
 local temporaryScale
+local inHudMode = false
+
+local function getEditModeAnchor()
+	if MinimapCluster then
+		return MinimapCluster.MinimapContainer or MinimapCluster
+	end
+	return nil
+end
+
+local function applyMinimapPosition()
+	if inHudMode or not mod.db then return end
+	if mod.db.useEditMode then
+		local anchor = getEditModeAnchor()
+		if anchor then
+			Minimap:SetMovable(false)
+			Minimap:SetClampedToScreen(false)
+			mod.frame.ClearAllPoints(Minimap)
+			mod.frame.SetPoint(Minimap, "CENTER", anchor, "CENTER", 0, 0)
+			return
+		end
+	end
+	Minimap:SetMovable(not mod.db.lock)
+	Minimap:SetClampedToScreen(mod.db.clamp)
+	if mod.db.point then
+		mod.frame.ClearAllPoints(Minimap)
+		mod.frame.SetPoint(Minimap, mod.db.point, UIParent, mod.db.relpoint, mod.db.x, mod.db.y)
+	end
+end
+
 local profileName
 if RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled() then
 	local characterName, characterSurname = UnitNameUnmodified("player")
@@ -160,12 +189,34 @@ mod.options = {
 			order = 1,
 			name = L["Lock Minimap"],
 			type = "toggle",
+			disabled = function()
+				return mod.db.useEditMode
+			end,
 			get = function()
 				return mod.db.lock
 			end,
 			set = function(info, v)
 				mod.db.lock = v
-				Minimap:SetMovable(not mod.db.lock)
+				if not mod.db.useEditMode then
+					Minimap:SetMovable(not mod.db.lock)
+				end
+			end,
+		},
+		useEditMode = {
+			order = 1.5,
+			type = "toggle",
+			name = L.useEditMode,
+			desc = L.useEditModeDesc,
+			width = "full",
+			hidden = function()
+				return not EditModeManagerFrame or not MinimapCluster
+			end,
+			get = function()
+				return mod.db.useEditMode
+			end,
+			set = function(_, v)
+				mod.db.useEditMode = v
+				sm.compat.RunOutOfCombat("MinimapPosition", applyMinimapPosition)
 			end,
 		},
 		clamp = {
@@ -173,12 +224,17 @@ mod.options = {
 			type = "toggle",
 			name = L["Clamp to screen"],
 			desc = L["Prevent the minimap from being moved off the screen"],
+			disabled = function()
+				return mod.db.useEditMode
+			end,
 			get = function()
 				return mod.db.clamp
 			end,
 			set = function(info, v)
 				mod.db.clamp = v
-				Minimap:SetClampedToScreen(v)
+				if not mod.db.useEditMode then
+					Minimap:SetClampedToScreen(v)
+				end
 			end,
 		},
 		rotate = {
@@ -454,6 +510,7 @@ function mod:ADDON_LOADED(addon)
 			dbToDispatch.core = {
 				lock = false,
 				clamp = true,
+				useEditMode = false,
 				rightClickToConfig = true,
 				autoZoom = 5,
 				northTag = true,
@@ -667,9 +724,14 @@ function mod:SetupMap()
 		end)
 	end
 
-	Minimap:SetScript("OnDragStart", function(f) if f:IsMovable() then f:StartMoving() end end)
+	Minimap:SetScript("OnDragStart", function(f)
+		if not mod.db.useEditMode and f:IsMovable() then
+			f:StartMoving()
+		end
+	end)
 	Minimap:SetScript("OnDragStop", function(f)
 		f:StopMovingOrSizing()
+		if mod.db.useEditMode then return end
 		local p, _, rp, x, y = Minimap:GetPoint()
 		mod.db.point, mod.db.relpoint, mod.db.x, mod.db.y = p, rp, x, y
 	end)
@@ -681,13 +743,27 @@ function mod:SetupMap()
 	end)
 
 	-- Set UI points
-	if mod.db.point then
-		mod.frame.ClearAllPoints(Minimap)
-		mod.frame.SetPoint(Minimap, mod.db.point, UIParent, mod.db.relpoint, mod.db.x, mod.db.y)
-		hooksecurefunc(Minimap, "SetPoint", function() -- Edit mode for the minimap has a "header underneath" option which changes Minimap points
+	applyMinimapPosition()
+	hooksecurefunc(Minimap, "SetPoint", function() -- Edit mode for the minimap has a "header underneath" option which changes Minimap points
+		if inHudMode or not mod.db then return end
+		if mod.db.useEditMode then
+			local anchor = getEditModeAnchor()
+			if anchor then
+				mod.frame.ClearAllPoints(Minimap)
+				mod.frame.SetPoint(Minimap, "CENTER", anchor, "CENTER", 0, 0)
+			end
+		elseif mod.db.point then
 			mod.frame.ClearAllPoints(Minimap)
 			mod.frame.SetPoint(Minimap, mod.db.point, UIParent, mod.db.relpoint, mod.db.x, mod.db.y)
-		end)
+		end
+	end)
+
+	if EventRegistry and EventRegistry.RegisterCallback then
+		EventRegistry:RegisterCallback("EditMode.Exit", function()
+			if mod.db and mod.db.useEditMode then
+				sm.compat.RunOutOfCombat("MinimapPosition", applyMinimapPosition)
+			end
+		end, mod)
 	end
 	self.SetupMap = nil
 end
@@ -714,7 +790,8 @@ local preHudPoint, preHudRelativeTo, preHudRelativePoint, preHudX, preHudY
 
 -- SexyMap:EnterHUD() -- Call this when you want to enter HUD mode
 function public:EnterHUD()
-	if not mod.db.point and not preHudPoint then
+	inHudMode = true
+	if not mod.db.useEditMode and not mod.db.point and not preHudPoint then
 		preHudPoint, preHudRelativeTo, preHudRelativePoint, preHudX, preHudY = Minimap:GetPoint()
 	end
 	hijackClicksFrame:Hide()
@@ -722,22 +799,27 @@ end
 
 -- SexyMap:ExitHUD() -- Call this when you want to exit HUD mode
 function public:ExitHUD()
+	inHudMode = false
 	temporaryScale = nil
-	mod.frame.ClearAllPoints(Minimap)
-	if mod.db.point then
-		mod.frame.SetPoint(Minimap, mod.db.point, UIParent, mod.db.relpoint, mod.db.x, mod.db.y)
-	elseif preHudPoint then
-		mod.frame.SetPoint(Minimap, preHudPoint, preHudRelativeTo or UIParent, preHudRelativePoint, preHudX, preHudY)
+	if mod.db.useEditMode then
+		applyMinimapPosition()
 	else
-		mod.frame.SetPoint(Minimap, "TOPRIGHT", UIParent, "TOPRIGHT", -20, -20)
+		mod.frame.ClearAllPoints(Minimap)
+		if mod.db.point then
+			mod.frame.SetPoint(Minimap, mod.db.point, UIParent, mod.db.relpoint, mod.db.x, mod.db.y)
+		elseif preHudPoint then
+			mod.frame.SetPoint(Minimap, preHudPoint, preHudRelativeTo or UIParent, preHudRelativePoint, preHudX, preHudY)
+		else
+			mod.frame.SetPoint(Minimap, "TOPRIGHT", UIParent, "TOPRIGHT", -20, -20)
+		end
+		Minimap:SetClampedToScreen(mod.db.clamp)
+		Minimap:SetMovable(not mod.db.lock)
 	end
 	preHudPoint, preHudRelativeTo, preHudRelativePoint, preHudX, preHudY = nil, nil, nil, nil, nil
 	mod.frame.SetScale(Minimap, mod.db.scale or (MinimapNorthTag and 1 or 1.1))
 	Minimap:SetAlpha(1)
 	Minimap:EnableMouse(true)
-	Minimap:SetClampedToScreen(mod.db.clamp)
 	Minimap:SetSize(140, 140)
-	Minimap:SetMovable(not mod.db.lock)
 	hijackClicksFrame:Show()
 end
 
