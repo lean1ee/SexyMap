@@ -6,6 +6,7 @@ local mod = sm.clock
 local L = sm.L
 
 local media = LibStub("LibSharedMedia-3.0")
+local clockBackdrop
 
 local options = {
 	type = "group",
@@ -230,12 +231,17 @@ function mod:OnEnable()
 		local border = sm.core.button.GetRegions(TimeManagerClockButton)
 		border:Hide() -- Hide the clock border
 	end
-	Mixin(TimeManagerClockButton, BackdropTemplateMixin)
-	TimeManagerClockButton:SetBackdrop(sm.backdrop)
 	sm.core.button.SetFrameStrata(TimeManagerClockButton, "LOW")
 	sm.core.button.SetFixedFrameStrata(TimeManagerClockButton, true)
 	sm.core.button.SetFrameLevel(TimeManagerClockButton, 4000) -- Above Questie minimap blips
 	sm.core.button.SetFixedFrameLevel(TimeManagerClockButton, true)
+	clockBackdrop = CreateFrame("Frame", "SexyMapClockBackdrop", TimeManagerClockButton, "BackdropTemplate")
+	clockBackdrop:SetAllPoints(TimeManagerClockButton)
+	clockBackdrop:SetFrameStrata("LOW")
+	clockBackdrop:SetFixedFrameStrata(true)
+	clockBackdrop:SetFrameLevel(math.max(0, TimeManagerClockButton:GetFrameLevel() - 1))
+	clockBackdrop:SetFixedFrameLevel(true)
+	clockBackdrop:SetBackdrop(sm.backdrop)
 	sm.core.button.SetClampedToScreen(TimeManagerClockButton, true)
 	sm.core.button.SetClampRectInsets(TimeManagerClockButton, 4,-4,-4,4) -- Allow kissing the edge of the screen when hiding the backdrop border (size 4)
 	sm.core.button.Show(TimeManagerClockButton)
@@ -263,8 +269,10 @@ function mod:UpdateLayout()
 	end
 	sm.core.button.ClearAllPoints(TimeManagerClockButton)
 	sm.core.button.SetPoint(TimeManagerClockButton, "TOP", Minimap, "BOTTOM", mod.db.xOffset, mod.db.yOffset)
-	TimeManagerClockButton:SetBackdropColor(mod.db.bgColor.r, mod.db.bgColor.g, mod.db.bgColor.b, mod.db.bgColor.a)
-	TimeManagerClockButton:SetBackdropBorderColor(mod.db.borderColor.r, mod.db.borderColor.g, mod.db.borderColor.b, mod.db.borderColor.a)
+	if clockBackdrop then
+		clockBackdrop:SetBackdropColor(mod.db.bgColor.r, mod.db.bgColor.g, mod.db.bgColor.b, mod.db.bgColor.a)
+		clockBackdrop:SetBackdropBorderColor(mod.db.borderColor.r, mod.db.borderColor.g, mod.db.borderColor.b, mod.db.borderColor.a)
+	end
 	local a, b = GameFontHighlightSmall:GetFont()
 	local flags = nil
 	if mod.db.monochrome and mod.db.outline and mod.db.outline ~= "NONE" then

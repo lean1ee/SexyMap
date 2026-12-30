@@ -7,6 +7,10 @@ local L = sm.L
 
 local pingFrame
 
+local function isPingEventValid()
+	return C_EventUtils and C_EventUtils.IsEventValid and C_EventUtils.IsEventValid("MINIMAP_PING")
+end
+
 local options = {
 	type = "group",
 	name = L["Ping"],
@@ -22,12 +26,11 @@ local options = {
 			end,
 			set = function(info, v)
 				mod.db.showPing = v
-				if v then
-					if C_EventUtils.IsEventValid("MINIMAP_PING") then
+				if not pingFrame then return end
+				if not (C_EventUtils and C_EventUtils.IsEventValid) or isPingEventValid() then
+					if v then
 						pingFrame:RegisterEvent("MINIMAP_PING")
-					end
-				else
-					if C_EventUtils.IsEventValid("MINIMAP_PING") then
+					else
 						pingFrame:UnregisterEvent("MINIMAP_PING")
 					end
 				end
@@ -80,19 +83,33 @@ function mod:OnEnable()
 	local animGroup = pingFrame:CreateAnimationGroup()
 	local anim = animGroup:CreateAnimation("Alpha")
 	animGroup:SetScript("OnFinished", function() pingFrame:Hide() end)
-	anim:SetFromAlpha(0)
-	anim:SetToAlpha(1)
+	anim:SetFromAlpha(1)
+	anim:SetToAlpha(0)
 	anim:SetOrder(1)
-	anim:SetDuration(3)
+	anim:SetDuration(1.5)
 	anim:SetStartDelay(3)
 
 	do
-		local prevUnit, prevX, prevY = "player", 0, 0
+		local prevUnit, prevX, prevY = nil, nil, nil
 		pingFrame:SetScript("OnEvent", function(_, _, unit, x, y)
-			if UnitIsUnit(unit, prevUnit) and x == prevX and y == prevY then return end
-			prevUnit, prevX, prevY = unit, x, y -- Throttle, it will fire for units like "target" also
+			if not sm.compat.IsValueAccessible(unit) then return end
+			local safeUnit = sm.compat.SafeString(unit)
+			if not safeUnit then return end
 
-			local _, class = UnitClass(unit)
+			local safeX, safeY = sm.compat.SafeNumber(x), sm.compat.SafeNumber(y)
+			if prevUnit then
+				local sameUnit = UnitIsUnit(safeUnit, prevUnit)
+				if sm.compat.IsValueAccessible(sameUnit) and sameUnit and safeX ~= nil and safeY ~= nil and safeX == prevX and safeY == prevY then
+					return
+				end
+			end
+			prevUnit, prevX, prevY = safeUnit, safeX, safeY -- Throttle, it will fire for units like "target" also
+
+			local unitName = sm.compat.SafeString(UnitNameUnmodified(safeUnit))
+			if not unitName then return end
+
+			local _, rawClass = UnitClass(safeUnit)
+			local class = sm.compat.SafeString(rawClass)
 			local color
 			if class then
 				color = CUSTOM_CLASS_COLORS and CUSTOM_CLASS_COLORS[class] or RAID_CLASS_COLORS[class] or GRAY_FONT_COLOR
@@ -100,24 +117,27 @@ function mod:OnEnable()
 				color = GRAY_FONT_COLOR
 			end
 			if mod.db.showAt == "chat" then
-				DEFAULT_CHAT_FRAME:AddMessage(("%s: |cFF%02x%02x%02x%s|r"):format(L["Ping"], color.r * 255, color.g * 255, color.b * 255, UnitNameUnmodified(unit)))
+				DEFAULT_CHAT_FRAME:AddMessage(("%s: |cFF%02x%02x%02x%s|r"):format(L["Ping"], color.r * 255, color.g * 255, color.b * 255, unitName))
 			else
-				pingFrame.name:SetFormattedText("|cFF%02x%02x%02x%s|r", color.r * 255, color.g * 255, color.b * 255, UnitNameUnmodified(unit))
+				pingFrame.name:SetFormattedText("|cFF%02x%02x%02x%s|r", color.r * 255, color.g * 255, color.b * 255, unitName)
 				pingFrame:SetWidth(pingFrame.name:GetUnboundedStringWidth() + 12)
 				pingFrame:SetHeight(pingFrame.name:GetStringHeight() + 10)
 				animGroup:Stop()
+				pingFrame:SetAlpha(1)
 				pingFrame:Show()
 				animGroup:Play()
 			end
 		end)
 	end
 
-	if not C_EventUtils.IsEventValid("MINIMAP_PING") then
-		UIParent:RegisterEventCallback("MINIMAP_PING", function(_, ...)
-			if mod.db.showPing then
-				pingFrame:GetScript("OnEvent")(nil, nil, ...)
-			end
-		end)
+	if C_EventUtils and C_EventUtils.IsEventValid and not isPingEventValid() then
+		if UIParent and UIParent.RegisterEventCallback then
+			UIParent:RegisterEventCallback("MINIMAP_PING", function(_, ...)
+				if mod.db.showPing then
+					pingFrame:GetScript("OnEvent")(pingFrame, "MINIMAP_PING", ...)
+				end
+			end)
+		end
 	else
 		if mod.db.showPing then
 			pingFrame:RegisterEvent("MINIMAP_PING")

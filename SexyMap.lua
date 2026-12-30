@@ -558,14 +558,12 @@ end)
 MinimapBackdrop:ClearAllPoints()
 MinimapBackdrop:SetPoint("CENTER", Minimap, "CENTER", -8, -23)
 
--- To turn off Blizz auto hiding the zoom buttons, we pretend the mouse is always over it.
--- The alternative is killing the Minimap OnEnter/OnLeave script which could screw over other addons.
--- See MinimapMixin:OnLeave() on line 185 of FrameXML/Minimap.lua
-local fakeMouseOver = function() return true end
-Minimap.ZoomIn.IsMouseOver = fakeMouseOver
-Minimap.ZoomIn:Show()
-Minimap.ZoomOut.IsMouseOver = fakeMouseOver
-Minimap.ZoomOut:Show()
+if Minimap.ZoomIn then
+	Minimap.ZoomIn:Show()
+end
+if Minimap.ZoomOut then
+	Minimap.ZoomOut:Show()
+end
 
 function mod:SetupMap()
 	local Minimap = Minimap
@@ -712,19 +710,31 @@ function public:SetPoint(point, anchor, relPoint, x, y)
 	mod.frame.SetPoint(Minimap, point, anchor, relPoint, x, y)
 end
 
+local preHudPoint, preHudRelativeTo, preHudRelativePoint, preHudX, preHudY
+
 -- SexyMap:EnterHUD() -- Call this when you want to enter HUD mode
 function public:EnterHUD()
+	if not mod.db.point and not preHudPoint then
+		preHudPoint, preHudRelativeTo, preHudRelativePoint, preHudX, preHudY = Minimap:GetPoint()
+	end
 	hijackClicksFrame:Hide()
 end
 
 -- SexyMap:ExitHUD() -- Call this when you want to exit HUD mode
 function public:ExitHUD()
 	temporaryScale = nil
+	mod.frame.ClearAllPoints(Minimap)
 	if mod.db.point then
-		mod.frame.ClearAllPoints(Minimap)
 		mod.frame.SetPoint(Minimap, mod.db.point, UIParent, mod.db.relpoint, mod.db.x, mod.db.y)
+	elseif preHudPoint then
+		mod.frame.SetPoint(Minimap, preHudPoint, preHudRelativeTo or UIParent, preHudRelativePoint, preHudX, preHudY)
+	else
+		mod.frame.SetPoint(Minimap, "TOPRIGHT", UIParent, "TOPRIGHT", -20, -20)
 	end
+	preHudPoint, preHudRelativeTo, preHudRelativePoint, preHudX, preHudY = nil, nil, nil, nil, nil
 	mod.frame.SetScale(Minimap, mod.db.scale or (MinimapNorthTag and 1 or 1.1))
+	Minimap:SetAlpha(1)
+	Minimap:EnableMouse(true)
 	Minimap:SetClampedToScreen(mod.db.clamp)
 	Minimap:SetSize(140, 140)
 	Minimap:SetMovable(not mod.db.lock)

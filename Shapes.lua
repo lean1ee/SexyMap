@@ -6,15 +6,10 @@ local mod = sm.shapes
 local L = sm.L
 local db
 
-local keys = {}
-local function interpolate(points, angle)
-	for i = 1, #keys do tremove(keys) end
-	for k, v in pairs(points) do
-		tinsert(keys, k)
-	end
-	table.sort(keys)
+local function interpolate(points, keys, angle)
 	local pre, post = 0, 360
-	for _, key in ipairs(keys) do
+	for i = 1, #keys do
+		local key = keys[i]
 		if key <= angle then
 			pre = key
 		else
@@ -23,9 +18,10 @@ local function interpolate(points, angle)
 		end
 	end
 	local pct = (angle - pre) / (post - pre)
-	local x1, y1 = unpack(points[pre])
-	local x2, y2 = unpack(points[post])
-	local x, y = x1 + ((x2 - x1) * pct), y1 + ((y2 - y1) * pct)
+	local p1 = points[pre]
+	local p2 = points[post]
+	local x = p1[1] + ((p2[1] - p1[1]) * pct)
+	local y = p1[2] + ((p2[2] - p1[2]) * pct)
 	return x, y
 end
 
@@ -192,8 +188,18 @@ for i = 90, 270, 5 do
 end
 
 
+local shapePointKeys = {}
+for shape, points in pairs(shapePoints) do
+	local keys = {}
+	for k in pairs(points) do
+		tinsert(keys, k)
+	end
+	table.sort(keys)
+	shapePointKeys[shape] = keys
+end
+
 local function byShape(shape, angle, radius)
-	local x,y = interpolate(shapePoints[shape], angle)
+	local x, y = interpolate(shapePoints[shape], shapePointKeys[shape], angle)
 	return x * radius, y * radius
 end
 
@@ -311,11 +317,11 @@ function mod:OnInitialize(profile)
 
 	-- Global function for other addons
 	GetMinimapShape = function()
-		--if HudMapCluster and HudMapCluster:IsShown() then -- HudMap module compat
-		--	return "ROUND"
-		--else
+		if HudMapCluster and HudMapCluster:IsShown() then -- HudMap module compat
+			return "ROUND"
+		else
 			return shapes[db.shape] and shapes[db.shape].shape or "ROUND"
-		--end
+		end
 	end
 end
 
@@ -342,17 +348,24 @@ function mod:GetShape()
 	return db.shape
 end
 
-function mod:ApplyShape(shape)
-	if shape or db.shape then
-		db.shape = shape or db.shape
-		Minimap:SetMaskTexture(db.shape)
-		if HybridMinimap then
-			HybridMinimap.MapCanvas:SetUseMaskTexture(false)
-			HybridMinimap.CircleMask:SetTexture(db.shape)
-			HybridMinimap.MapCanvas:SetUseMaskTexture(true)
+do
+	local classicShapes = {
+		[235309] = "Interface\\AddOns\\SexyMap\\shapes\\deathsky_mask", -- Fix for "Faded Circle (Small)" not available on Forever/Classic
+		[167013] = "Interface\\AddOns\\SexyMap\\shapes\\t_vfx_border", -- Fix for "Faded Square" not available on Forever/Classic
+	}
+	function mod:ApplyShape(shape)
+		if shape or db.shape then
+			db.shape = shape or db.shape
+			local maskTex = sm.API.isForever and classicShapes[db.shape] or db.shape
+			Minimap:SetMaskTexture(maskTex)
+			if HybridMinimap then
+				HybridMinimap.MapCanvas:SetUseMaskTexture(false)
+				HybridMinimap.CircleMask:SetTexture(maskTex)
+				HybridMinimap.MapCanvas:SetUseMaskTexture(true)
+			end
 		end
+		sm.buttons:UpdateDraggables()
 	end
-	sm.buttons:UpdateDraggables()
 end
 if sm.API.isForever and MinimapCluster and MinimapCluster.UpdateMinimapConfig then
 	-- Forever changes mask textures when toggling on/off rotating minimap

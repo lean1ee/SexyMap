@@ -4,7 +4,7 @@ sm.buttons = {}
 
 local mod = sm.buttons
 local L = sm.L
-local ldbi = LibStub("LibDBIcon-1.0")
+local ldbi = LibStub("LibDBIcon-1.0", true)
 
 local moving, ButtonFadeOut
 
@@ -292,96 +292,112 @@ function mod:OnEnable()
 		highlight:SetPoint("TOPLEFT", MiniMapWorldMapButton, "TOPLEFT", 2, -2)
 	else
 		-- Mail Button
-		local overlay = MinimapCluster.IndicatorFrame.MailFrame:CreateTexture(nil, "OVERLAY")
-		overlay:SetSize(53,53)
-		overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
-		overlay:SetPoint("CENTER", MinimapCluster.IndicatorFrame.MailFrame, "CENTER", 10, -10)
-		local background = MinimapCluster.IndicatorFrame.MailFrame:CreateTexture(nil, "BACKGROUND")
-		background:SetSize(25,25)
-		background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
-		background:SetPoint("CENTER", MinimapCluster.IndicatorFrame.MailFrame, "CENTER")
-		if not sm.API.isRetail then
-			MiniMapMailIcon:SetScale(0.7)
+		if MinimapCluster and MinimapCluster.IndicatorFrame and MinimapCluster.IndicatorFrame.MailFrame then
+			local mailFrame = MinimapCluster.IndicatorFrame.MailFrame
+			local overlay = mailFrame:CreateTexture(nil, "OVERLAY")
+			overlay:SetSize(53,53)
+			overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
+			overlay:SetPoint("CENTER", mailFrame, "CENTER", 10, -10)
+			local background = mailFrame:CreateTexture(nil, "BACKGROUND")
+			background:SetSize(25,25)
+			background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
+			background:SetPoint("CENTER", mailFrame, "CENTER")
+			if MiniMapMailIcon then
+				if not sm.API.isRetail then
+					MiniMapMailIcon:SetScale(0.7)
+				end
+				MiniMapMailIcon:ClearAllPoints()
+				MiniMapMailIcon:SetPoint("CENTER")
+			end
 		end
-		MiniMapMailIcon:ClearAllPoints()
-		MiniMapMailIcon:SetPoint("CENTER")
 
 		-- Tracking Button
-		overlay = MinimapCluster.Tracking.Button:CreateTexture(nil, "OVERLAY")
-		overlay:SetSize(53,53)
-		overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
-		overlay:SetPoint("CENTER", MinimapCluster.Tracking.Button, "CENTER", 10, -10)
-		background = MinimapCluster.Tracking.Button:CreateTexture(nil, "BACKGROUND")
-		background:SetSize(25,25)
-		background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
-		background:SetPoint("CENTER", MinimapCluster.Tracking.Button, "CENTER")
-		-- Hide the border
-		if MinimapCluster.Tracking.Button.AddTexture then
-			sm.core.button.SetParent(MinimapCluster.Tracking.Button.AddTexture, sm.core.button)
+		if MinimapCluster and MinimapCluster.Tracking and MinimapCluster.Tracking.Button then
+			local trackingBtn = MinimapCluster.Tracking.Button
+			local overlay = trackingBtn:CreateTexture(nil, "OVERLAY")
+			overlay:SetSize(53,53)
+			overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
+			overlay:SetPoint("CENTER", trackingBtn, "CENTER", 10, -10)
+			local background = trackingBtn:CreateTexture(nil, "BACKGROUND")
+			background:SetSize(25,25)
+			background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
+			background:SetPoint("CENTER", trackingBtn, "CENTER")
+			-- Hide the border
+			if trackingBtn.AddTexture then
+				sm.core.button.SetParent(trackingBtn.AddTexture, sm.core.button)
+			end
 		end
 
 		-- Crafting Order Button
-		if sm.API.isRetail then
-			overlay = MinimapCluster.IndicatorFrame.CraftingOrderFrame:CreateTexture(nil, "OVERLAY")
+		if sm.API.isRetail and MinimapCluster and MinimapCluster.IndicatorFrame and MinimapCluster.IndicatorFrame.CraftingOrderFrame then
+			local overlay = MinimapCluster.IndicatorFrame.CraftingOrderFrame:CreateTexture(nil, "OVERLAY")
 			overlay:SetSize(53,53)
 			overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
 			overlay:SetPoint("CENTER", MiniMapCraftingOrderIcon, "CENTER", 10, -10)
-			background = MinimapCluster.IndicatorFrame.CraftingOrderFrame:CreateTexture(nil, "BACKGROUND")
+			local background = MinimapCluster.IndicatorFrame.CraftingOrderFrame:CreateTexture(nil, "BACKGROUND")
 			background:SetSize(25,25)
 			background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
 			background:SetPoint("CENTER", MiniMapCraftingOrderIcon, "CENTER")
 		end
 
 		-- Calendar Button
-		overlay = GameTimeFrame:CreateTexture(nil, "OVERLAY")
-		overlay:SetSize(53,53)
-		overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
-		overlay:SetPoint("CENTER", GameTimeFrame, "CENTER", 10, -10)
-		background = GameTimeFrame:CreateTexture(nil, "BACKGROUND")
-		background:SetSize(25,25)
-		background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
-		background:SetPoint("CENTER", GameTimeFrame, "CENTER")
-		-- Hide the border
-		if GameTimeFrame.AddTexture then
-			sm.core.button.SetParent(GameTimeFrame.AddTexture, sm.core.button)
+		if GameTimeFrame then
+			local overlay = GameTimeFrame:CreateTexture(nil, "OVERLAY")
+			overlay:SetSize(53,53)
+			overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
+			overlay:SetPoint("CENTER", GameTimeFrame, "CENTER", 10, -10)
+			local background = GameTimeFrame:CreateTexture(nil, "BACKGROUND")
+			background:SetSize(25,25)
+			background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
+			background:SetPoint("CENTER", GameTimeFrame, "CENTER")
+			-- Hide the border
+			if GameTimeFrame.AddTexture then
+				sm.core.button.SetParent(GameTimeFrame.AddTexture, sm.core.button)
+			end
 		end
 
 		-- Addon compartment Button
-		overlay = AddonCompartmentFrame:CreateTexture(nil, "OVERLAY")
-		overlay:SetSize(53,53)
-		overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
-		overlay:SetPoint("CENTER", AddonCompartmentFrame, "CENTER", 10, -10)
-		background = AddonCompartmentFrame:CreateTexture(nil, "BACKGROUND")
-		background:SetSize(25,25)
-		background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
-		background:SetPoint("CENTER", AddonCompartmentFrame, "CENTER")
-		-- Hide the border
-		if AddonCompartmentFrame.StateTexture then
-			sm.core.button.SetParent(AddonCompartmentFrame.StateTexture, sm.core.button)
-		end
-		if AddonCompartmentFrame.AddTexture then
-			sm.core.button.SetParent(AddonCompartmentFrame.AddTexture, sm.core.button)
+		if AddonCompartmentFrame then
+			local overlay = AddonCompartmentFrame:CreateTexture(nil, "OVERLAY")
+			overlay:SetSize(53,53)
+			overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
+			overlay:SetPoint("CENTER", AddonCompartmentFrame, "CENTER", 10, -10)
+			local background = AddonCompartmentFrame:CreateTexture(nil, "BACKGROUND")
+			background:SetSize(25,25)
+			background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
+			background:SetPoint("CENTER", AddonCompartmentFrame, "CENTER")
+			-- Hide the border
+			if AddonCompartmentFrame.StateTexture then
+				sm.core.button.SetParent(AddonCompartmentFrame.StateTexture, sm.core.button)
+			end
+			if AddonCompartmentFrame.AddTexture then
+				sm.core.button.SetParent(AddonCompartmentFrame.AddTexture, sm.core.button)
+			end
 		end
 
 		-- Zoom in Button
-		overlay = Minimap.ZoomIn:CreateTexture(nil, "OVERLAY")
-		overlay:SetSize(53,53)
-		overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
-		overlay:SetPoint("CENTER", Minimap.ZoomIn, "CENTER", 10, -10)
-		background = Minimap.ZoomIn:CreateTexture(nil, "BACKGROUND")
-		background:SetSize(25,25)
-		background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
-		background:SetPoint("CENTER", Minimap.ZoomIn, "CENTER")
+		if Minimap and Minimap.ZoomIn then
+			local overlay = Minimap.ZoomIn:CreateTexture(nil, "OVERLAY")
+			overlay:SetSize(53,53)
+			overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
+			overlay:SetPoint("CENTER", Minimap.ZoomIn, "CENTER", 10, -10)
+			local background = Minimap.ZoomIn:CreateTexture(nil, "BACKGROUND")
+			background:SetSize(25,25)
+			background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
+			background:SetPoint("CENTER", Minimap.ZoomIn, "CENTER")
+		end
 
 		-- Zoom out Button
-		overlay = Minimap.ZoomOut:CreateTexture(nil, "OVERLAY")
-		overlay:SetSize(53,53)
-		overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
-		overlay:SetPoint("CENTER", Minimap.ZoomOut, "CENTER", 10, -10)
-		background = Minimap.ZoomOut:CreateTexture(nil, "BACKGROUND")
-		background:SetSize(25,25)
-		background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
-		background:SetPoint("CENTER", Minimap.ZoomOut, "CENTER")
+		if Minimap and Minimap.ZoomOut then
+			local overlay = Minimap.ZoomOut:CreateTexture(nil, "OVERLAY")
+			overlay:SetSize(53,53)
+			overlay:SetTexture(136430) -- 136430 = Interface\\Minimap\\MiniMap-TrackingBorder
+			overlay:SetPoint("CENTER", Minimap.ZoomOut, "CENTER", 10, -10)
+			local background = Minimap.ZoomOut:CreateTexture(nil, "BACKGROUND")
+			background:SetSize(25,25)
+			background:SetTexture(136467) -- 136467 = Interface\\Minimap\\UI-Minimap-Background
+			background:SetPoint("CENTER", Minimap.ZoomOut, "CENTER")
+		end
 	end
 
 	if sm.API.isRetail then
@@ -484,8 +500,17 @@ do
 		if focus and not focus:IsForbidden() then
 			local focusName = sm.compat.SafeString(focus:GetName())
 			local parent = focus:GetParent()
-			local parentName = parent and not parent:IsForbidden() and sm.compat.SafeString(parent:GetName()) or nil
-			if focusName == "Minimap" or (parentName and parentName:find("Mini[Mm]ap")) then
+			local parentValid = parent and not parent:IsForbidden()
+			local parentName = parentValid and sm.compat.SafeString(parent:GetName()) or nil
+			local grandParent = parentValid and parent:GetParent() or nil
+			if focus == Minimap
+				or parent == Minimap
+				or grandParent == Minimap
+				or buttonNicknames[focus]
+				or (parent and buttonNicknames[parent])
+				or focusName == "Minimap"
+				or (parentName and parentName:find("Mini[Mm]ap"))
+			then
 				fadeStop = true
 				return
 			end
@@ -521,9 +546,13 @@ do
 	hideFrame:Hide()
 	-- XXX hopefuly temporary workaround for line 376 of Minimap.lua
 	hideFrame.Layout = function() end
-	Minimap.Layout = hideFrame.Layout
+	local layoutHost = CreateFrame("Frame", nil, Minimap)
+	layoutHost:SetAllPoints(Minimap)
+	layoutHost.Layout = hideFrame.Layout
+	local seenFrames = setmetatable({}, { __mode = "k" })
 	function mod:NewFrame(f)
-		if not f then return end
+		if not f or seenFrames[f] then return end
+		seenFrames[f] = true
 		local n = buttonNicknames[f] or f:GetName()
 		-- Only add Blizz buttons & LibDBIcon buttons
 		if n and (blizzButtons[n] or dynamicButtons[n] or n:find("LibDBIcon")) then
@@ -547,6 +576,8 @@ do
 				f:ClearAllPoints()
 				f:SetParent(Minimap)
 				f:SetPoint("CENTER", Minimap, "CENTER", -60, 55)
+			elseif n == "MiniMapMailFrame" or n == "CraftingOrder" or f.layoutIndex then
+				f:SetParent(layoutHost)
 			elseif buttonNicknames[f] or n == "AddonCompartmentFrame" then
 				f:SetParent(Minimap)
 			end
@@ -580,7 +611,7 @@ do
 				if n == "MiniMapTracking" then
 					if MiniMapTrackingButton then
 						self:MakeMovable(MiniMapTrackingButton, f)
-					else
+					elseif MinimapCluster and MinimapCluster.Tracking and MinimapCluster.Tracking.Button then
 						self:MakeMovable(MinimapCluster.Tracking.Button, f)
 					end
 				else
@@ -724,7 +755,7 @@ do
 		if frame then
 			local x, y = frame:GetCenter()
 			local name = buttonNicknames[frame] or frame:GetName()
-			local angle = mod.db.dragPositions[name] or getCurrentAngle(frame:GetParent(), x, y)
+			local angle = mod.db.dragPositions[name] or getCurrentAngle(Minimap, x, y)
 			if angle then
 				setPosition(frame, angle)
 			end
@@ -735,7 +766,7 @@ do
 				-- Don't move the Clock or Zone Text when changing shape/preset
 				if n ~= "SexyMapZoneTextButton" and n ~= "TimeManagerClockButton" then
 					local x, y = f:GetCenter()
-					local angle = mod.db.dragPositions[n] or getCurrentAngle(f:GetParent(), x, y)
+					local angle = mod.db.dragPositions[n] or getCurrentAngle(Minimap, x, y)
 					if angle then
 						setPosition(f, angle)
 					end
@@ -800,14 +831,16 @@ do
 			end
 		end
 
-		local ldbiTbl = ldbi:GetButtonList()
-		for i = 1, #ldbiTbl do
-			local btn = ldbi:GetMinimapButton(ldbiTbl[i])
-			if btn then
-				mod:NewFrame(btn)
+		if ldbi then
+			local ldbiTbl = ldbi:GetButtonList()
+			for i = 1, #ldbiTbl do
+				local btn = ldbi:GetMinimapButton(ldbiTbl[i])
+				if btn then
+					mod:NewFrame(btn)
+				end
 			end
+			ldbi.RegisterCallback(mod, "LibDBIcon_IconCreated", "AddButton")
 		end
-		ldbi.RegisterCallback(mod, "LibDBIcon_IconCreated", "AddButton")
 
 		-- If calendar is set to "hover" and we have pending invites, force show it
 		local frame = CreateFrame("Frame")

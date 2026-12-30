@@ -1,76 +1,84 @@
 
 local _, sm = ...
 sm.hudmap = {}
-if sm then return end -- XXX disable for now
 
 local mod = sm.hudmap
 local L = sm.L
 
 local updateFrame = CreateFrame("Frame")
-local updateRotations, HudMapCluster, SexyMapHudMap
+local updateRotations, HudMapCluster
 
-local onShow = function(self)
-	self.rotSettings = GetCVar("rotateMinimap")
-	SetCVar("rotateMinimap", "1")
+local function applyHudBinding(key)
+	local oldKey = GetBindingKey("TOGGLESEXYMAPGATHERMAP")
+	if oldKey and oldKey ~= "" then
+		SetBinding(oldKey)
+	end
+	if key and key ~= "" then
+		SetBinding(key, "TOGGLESEXYMAPGATHERMAP")
+	end
+	SaveBindings(GetCurrentBindingSet())
+end
 
-	if mod.db.useGatherMate ~= false and GatherMate2 then
-		GatherMate2:GetModule("Display"):ReparentMinimapPins(HudMapCluster)
-		GatherMate2:GetModule("Display"):ChangedVars(nil, "ROTATE_MINIMAP", "1")
+local function onShow(self)
+	self.rotSettings = C_CVar.GetCVar("rotateMinimap")
+	C_CVar.SetCVar("rotateMinimap", "1")
+
+	self.prevMinimapAlpha = Minimap:GetAlpha()
+	self.prevMinimapMouse = Minimap:IsMouseEnabled()
+	if not sm.core.db or not sm.core.db.point then
+		local p, relTo, rp, x, y = Minimap:GetPoint()
+		self.prevPoint, self.prevRelTo, self.prevRelPoint, self.prevX, self.prevY = p, relTo, rp, x, y
+	else
+		self.prevPoint = nil
 	end
 
-	if mod.db.useQuestHelper ~= false and QuestHelper then
-		QuestHelper:SetMinimapObject(HudMapCluster)
+	SexyMap:EnterHUD()
+	SexyMap:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+	SexyMap:ApplyTemporaryScale(mod.db.scale or 1.4)
+	Minimap:SetAlpha(mod.db.alpha or 0.7)
+	Minimap:EnableMouse(false)
+
+	if mod.db.useGatherMate ~= false and GatherMate2 and GatherMate2.GetModule then
+		local display = GatherMate2:GetModule("Display", true)
+		if display and display.ChangedVars then
+			display:ChangedVars(nil, "ROTATE_MINIMAP", "1")
+		end
 	end
 
-	if mod.db.useRoutes ~= false and Routes then
-		Routes:ReparentMinimap(HudMapCluster)
+	if mod.db.useRoutes ~= false and Routes and Routes.CVAR_UPDATE then
 		Routes:CVAR_UPDATE(nil, "ROTATE_MINIMAP", "1")
 	end
 
-	--[[if mod.db.useTomTom ~= false and TomTom then
-		TomTom:ReparentMinimap(HudMapCluster)
-		local Astrolabe = DongleStub("Astrolabe-1.0") -- Astrolabe is bundled with TomTom (it's not packaged with SexyMap)
-		Astrolabe.processingFrame:SetParent(HudMapCluster)
-	end]]
-
-	if mod.db.useNpcScan ~= false and _NPCScan and _NPCScan.Overlay then
-		_NPCScan.Overlay.Modules.List["Minimap"]:SetMinimapFrame(HudMapCluster)
-	end
-
-	updateFrame:SetScript("OnUpdate", updateRotations)
-	Minimap:Hide()
+	self:SetAlpha(mod.db.alpha or 0.7)
 	mod:SetScales()
+	mod:UpdateColors()
+	updateFrame:SetScript("OnUpdate", updateRotations)
 end
 
-local onHide = function(self, force)
+local function onHide(self, force)
 	updateFrame:SetScript("OnUpdate", nil)
-	SetCVar("rotateMinimap", self.rotSettings)
 
-	if (force or mod.db.useGatherMate ~= false) and GatherMate2 then
-		GatherMate2:GetModule("Display"):ReparentMinimapPins(Minimap)
-		GatherMate2:GetModule("Display"):ChangedVars(nil, "ROTATE_MINIMAP", self.rotSettings)
+	if self.rotSettings ~= nil then
+		C_CVar.SetCVar("rotateMinimap", self.rotSettings)
 	end
 
-	if (force or mod.db.useQuestHelper ~= false) and QuestHelper then
-		QuestHelper:SetMinimapObject(Minimap)
+	SexyMap:ExitHUD()
+	if self.prevPoint and (not sm.core.db or not sm.core.db.point) then
+		SexyMap:SetPoint(self.prevPoint, self.prevRelTo or UIParent, self.prevRelPoint, self.prevX, self.prevY)
+	end
+	Minimap:SetAlpha(self.prevMinimapAlpha or 1)
+	Minimap:EnableMouse(self.prevMinimapMouse ~= false)
+
+	if (force or mod.db.useGatherMate ~= false) and GatherMate2 and GatherMate2.GetModule then
+		local display = GatherMate2:GetModule("Display", true)
+		if display and display.ChangedVars and self.rotSettings ~= nil then
+			display:ChangedVars(nil, "ROTATE_MINIMAP", self.rotSettings)
+		end
 	end
 
-	if (force or mod.db.useRoutes ~= false) and Routes then
-		Routes:ReparentMinimap(Minimap)
+	if (force or mod.db.useRoutes ~= false) and Routes and Routes.CVAR_UPDATE and self.rotSettings ~= nil then
 		Routes:CVAR_UPDATE(nil, "ROTATE_MINIMAP", self.rotSettings)
 	end
-
-	--[[if (force or mod.db.useTomTom ~= false) and TomTom then
-		TomTom:ReparentMinimap(Minimap)
-		local Astrolabe = DongleStub("Astrolabe-1.0") -- Astrolabe is bundled with TomTom (it's not packaged with SexyMap)
-		Astrolabe.processingFrame:SetParent(Minimap)
-	end]]
-
-	if (force or mod.db.useNpcScan ~= false) and _NPCScan and _NPCScan.Overlay then
-		_NPCScan.Overlay.Modules.List["Minimap"]:SetMinimapFrame(Minimap)
-	end
-
-	Minimap:Show()
 end
 
 local options = {
@@ -87,7 +95,7 @@ local options = {
 			name = L["Enable Hudmap"],
 			order = 1,
 			get = function()
-				return HudMapCluster:IsVisible()
+				return HudMapCluster and HudMapCluster:IsShown() or false
 			end,
 			set = function(info, v)
 				mod:Toggle(v)
@@ -101,8 +109,7 @@ local options = {
 				return GetBindingKey("TOGGLESEXYMAPGATHERMAP")
 			end,
 			set = function(info, v)
-				SetBinding(v, "TOGGLESEXYMAPGATHERMAP")
-				SaveBindings(GetCurrentBindingSet())
+				sm.compat.RunOutOfCombat("HudMapBinding", applyHudBinding, v)
 			end
 		},
 		color = {
@@ -164,7 +171,13 @@ local options = {
 			end,
 			set = function(info, v)
 				mod.db.alpha = v
-				HudMapCluster:SetAlpha(v)
+				if HudMapCluster then
+					HudMapCluster:SetAlpha(v)
+					if HudMapCluster:IsShown() then
+						Minimap:SetAlpha(v)
+					end
+				end
+				mod:UpdateColors()
 			end
 		},
 		addonsHeader = {
@@ -177,29 +190,10 @@ local options = {
 			name = L["The HudMap supports several addons. If you have any of the addons below installed, they will be shown on the HudMap."],
 			order = 8
 		},
-		npcscan = {
-			type = "toggle",
-			order = 100,
-			name = "_NPCScan.Overlay",
-			width = "full",
-			disabled = function()
-				return _NPCScan == nil or _NPCScan.Overlay == nil
-			end,
-			get = function()
-				return mod.db.useNpcScan ~= false
-			end,
-			set = function(info, v)
-				mod.db.useNpcScan = v
-				if HudMapCluster:IsVisible() then
-					onHide(HudMapCluster, true)
-					onShow(HudMapCluster)
-				end
-			end
-		},
 		gathermate = {
 			type = "toggle",
 			order = 105,
-			name = "Gathermate",
+			name = "GatherMate2",
 			width = "full",
 			disabled = function()
 				return GatherMate2 == nil
@@ -209,26 +203,7 @@ local options = {
 			end,
 			set = function(info, v)
 				mod.db.useGatherMate = v
-				if HudMapCluster:IsVisible() then
-					onHide(HudMapCluster, true)
-					onShow(HudMapCluster)
-				end
-			end
-		},
-		questhelper = {
-			type = "toggle",
-			order = 106,
-			name = "QuestHelper",
-			width = "full",
-			disabled = function()
-				return QuestHelper == nil
-			end,
-			get = function()
-				return mod.db.useQuestHelper ~= false
-			end,
-			set = function(info, v)
-				mod.db.useQuestHelper = v
-				if HudMapCluster:IsVisible() then
+				if HudMapCluster and HudMapCluster:IsShown() then
 					onHide(HudMapCluster, true)
 					onShow(HudMapCluster)
 				end
@@ -247,26 +222,7 @@ local options = {
 			end,
 			set = function(info, v)
 				mod.db.useRoutes = v
-				if HudMapCluster:IsVisible() then
-					onHide(HudMapCluster, true)
-					onShow(HudMapCluster)
-				end
-			end
-		},
-		tomtom = {
-			type = "toggle",
-			name = "TomTom",
-			width = "full",
-			order = 115,
-			disabled = function()
-				return true
-			end,
-			get = function()
-				return mod.db.useTomTom ~= false
-			end,
-			set = function(info, v)
-				mod.db.useTomTom = v
-				if HudMapCluster:IsVisible() then
+				if HudMapCluster and HudMapCluster:IsShown() then
 					onHide(HudMapCluster, true)
 					onShow(HudMapCluster)
 				end
@@ -285,20 +241,25 @@ local indicators = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"}
 do
 	local target = 1 / 90
 	local total = 0
+	local sin, cos = math.sin, math.cos
 
-	function updateRotations(self, t)
+	function updateRotations(_, t)
 		total = total + t
 		if total < target then return end
+		total = 0
 
 		-- Sometimes, somehow, rotating gets turned off, so force it on when HudMap is on
-		if GetCVar("rotateMinimap") == "0" then
-			SetCVar("rotateMinimap", "1")
+		if C_CVar.GetCVar("rotateMinimap") == "0" then
+			C_CVar.SetCVar("rotateMinimap", "1")
 		end
 
-		while total > target do total = total - target end
-		local bearing = GetPlayerFacing()
-		for k, v in ipairs(directions) do
-			local x, y = math.sin(v.rad + bearing), math.cos(v.rad + bearing)
+		local bearing = sm.compat.SafeNumber(GetPlayerFacing())
+		if not bearing then return end
+
+		for i = 1, #directions do
+			local v = directions[i]
+			local angle = v.rad + bearing
+			local x, y = sin(angle), cos(angle)
 			v:ClearAllPoints()
 			v:SetPoint("CENTER", HudMapCluster, "CENTER", x * v.radius, y * v.radius)
 		end
@@ -314,6 +275,12 @@ function mod:OnInitialize(profile)
 			alpha = 0.7
 		}
 	end
+	if type(profile.hudmap.hudColor) ~= "table" then
+		profile.hudmap.hudColor = {}
+	end
+	if type(profile.hudmap.textColor) ~= "table" then
+		profile.hudmap.textColor = {r = 0.5, g = 1, b = 0.5, a = 1}
+	end
 	self.db = profile.hudmap
 end
 
@@ -323,80 +290,60 @@ function mod:OnEnable()
 	HudMapCluster = CreateFrame("Frame", "HudMapCluster", UIParent)
 	HudMapCluster:SetWidth(140)
 	HudMapCluster:SetHeight(140)
-	HudMapCluster:SetPoint("CENTER", UIParent, "CENTER")
-
-	SexyMapHudMap = CreateFrame("Minimap", "SexyMapHudMap", HudMapCluster)
-	SexyMapHudMap:SetWidth(140)
-	SexyMapHudMap:SetHeight(140)
-	SexyMapHudMap:SetPoint("CENTER", HudMapCluster, "CENTER")
-
-	-- Removes the circular "waffle-like" texture that shows when using a non-circular minimap in the blue quest objective area.
-	SexyMapHudMap:SetArchBlobRingScalar(0)
-	SexyMapHudMap:SetArchBlobRingAlpha(0)
-	SexyMapHudMap:SetQuestBlobRingScalar(0)
-	SexyMapHudMap:SetQuestBlobRingAlpha(0)
-
-	HudMapCluster:SetFrameStrata("BACKGROUND")
-	HudMapCluster:SetAlpha(mod.db.alpha)
-	SexyMapHudMap:SetAlpha(0)
-	SexyMapHudMap:EnableMouse(false)
-
-	setmetatable(HudMapCluster, { __index = SexyMapHudMap })
+	HudMapCluster:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+	HudMapCluster:SetFrameStrata("LOW")
+	HudMapCluster:SetFrameLevel(Minimap:GetFrameLevel() + 5)
+	HudMapCluster:SetAlpha(mod.db.alpha or 0.7)
+	HudMapCluster:EnableMouse(false)
 
 	BINDING_HEADER_SexyMap = "SexyMap"
 	BINDING_NAME_TOGGLESEXYMAPGATHERMAP = L["Toggle HudMap On/Off"]
-	gatherCircle = HudMapCluster:CreateTexture()
+
+	gatherCircle = HudMapCluster:CreateTexture(nil, "OVERLAY")
 	gatherCircle:SetTexture([[SPELLS\CIRCLE.BLP]])
 	gatherCircle:SetBlendMode("ADD")
 	gatherCircle:SetPoint("CENTER")
-	local radius = SexyMapHudMap:GetWidth() * 0.45
-	gatherCircle:SetWidth(radius)
-	gatherCircle:SetHeight(radius)
+	local circleSize = 140 * 0.45
+	gatherCircle:SetWidth(circleSize)
+	gatherCircle:SetHeight(circleSize)
 	gatherCircle.alphaFactor = 0.5
 	tinsert(coloredTextures, gatherCircle)
 
-	gatherLine = HudMapCluster:CreateTexture("GatherLine")
-	gatherLine:SetTexture(130871) --Interface\\BUTTONS\\WHITE8X8
+	gatherLine = HudMapCluster:CreateTexture("GatherLine", "OVERLAY")
+	gatherLine:SetTexture(130871) -- Interface\\BUTTONS\\WHITE8X8
 	gatherLine:SetBlendMode("ADD")
 	local nudge = 0.65
 	gatherLine:SetPoint("BOTTOM", HudMapCluster, "CENTER", 0, nudge)
 	gatherLine:SetWidth(0.2)
-	gatherLine:SetHeight((SexyMapHudMap:GetWidth() * 0.214) - nudge)
+	gatherLine:SetHeight((140 * 0.48) - nudge)
 	tinsert(coloredTextures, gatherLine)
 
-	playerDot = HudMapCluster:CreateTexture()
+	playerDot = HudMapCluster:CreateTexture(nil, "OVERLAY")
 	playerDot:SetTexture([[Interface\GLUES\MODELS\UI_Tauren\gradientCircle.blp]])
 	playerDot:SetBlendMode("ADD")
 	playerDot:SetPoint("CENTER")
 	playerDot.alphaFactor = 2
 	tinsert(coloredTextures, playerDot)
 
-	local indicators = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"}
-	local radius = SexyMapHudMap:GetWidth() * 0.214
+	local compassRadius = 140 * 0.48
 	for k, v in ipairs(indicators) do
-		local rot = (0.785398163 * (k-1))
-		local ind = HudMapCluster:CreateFontString(nil, nil, "GameFontNormalSmall")
+		local rot = (0.785398163 * (k - 1))
+		local ind = HudMapCluster:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		local x, y = math.sin(rot), math.cos(rot)
-		ind:SetPoint("CENTER", HudMapCluster, "CENTER", x * radius, y * radius)
+		ind:SetPoint("CENTER", HudMapCluster, "CENTER", x * compassRadius, y * compassRadius)
 		ind:SetText(v)
-		ind:SetShadowOffset(0.2,-0.2)
+		ind:SetShadowOffset(0.2, -0.2)
 		ind.rad = rot
-		ind.radius = radius
+		ind.radius = compassRadius
 		tinsert(directions, ind)
 	end
 
 	HudMapCluster:Hide()
 	HudMapCluster:SetScript("OnShow", onShow)
 	HudMapCluster:SetScript("OnHide", onHide)
-	Minimap:HookScript("OnShow", self.Minimap_OnShow)
 
 	self:UpdateColors()
 	self:SetScales()
-
-	HudMapCluster._GetScale = HudMapCluster.GetScale
-	HudMapCluster.GetScale = function()
-		return 1
-	end
 
 	updateFrame:RegisterEvent("PLAYER_LOGOUT")
 end
@@ -405,13 +352,8 @@ updateFrame:SetScript("OnEvent", function()
 	mod:Toggle(false)
 end)
 
-function mod:Minimap_OnShow()
-	if HudMapCluster:IsVisible() then
-		HudMapCluster:Hide()
-	end
-end
-
 function mod:Toggle(flag)
+	if not HudMapCluster then return end
 	if flag then
 		HudMapCluster:Show()
 	else
@@ -420,38 +362,46 @@ function mod:Toggle(flag)
 end
 
 function mod:UpdateColors()
+	if not HudMapCluster then return end
 	local c = mod.db.hudColor
-	for k, v in ipairs(coloredTextures) do
-		v:SetVertexColor(c.r or 0, c.g or 1, c.b or 0, (c.a or 1) * (v.alphaFactor or 1) / HudMapCluster:GetAlpha())
+	local clusterAlpha = HudMapCluster:GetAlpha()
+	local invAlpha = clusterAlpha > 0 and (1 / clusterAlpha) or 1
+	for i = 1, #coloredTextures do
+		local v = coloredTextures[i]
+		local a = (c.a or 1) * (v.alphaFactor or 1) * invAlpha
+		if a > 1 then a = 1 end
+		v:SetVertexColor(c.r or 0, c.g or 1, c.b or 0, a)
 	end
 
 	c = mod.db.textColor
-	for k, v in ipairs(directions) do
-		v:SetTextColor(c.r, c.g, c.b, c.a)
+	for i = 1, #directions do
+		directions[i]:SetTextColor(c.r or 0.5, c.g or 1, c.b or 0.5, c.a or 1)
 	end
 end
 
 function mod:SetScales()
-	SexyMapHudMap:ClearAllPoints()
-	SexyMapHudMap:SetPoint("CENTER", UIParent, "CENTER")
+	if not HudMapCluster then return end
+	local scale = mod.db.scale or 1.4
+	local size = 140
 
 	HudMapCluster:ClearAllPoints()
-	HudMapCluster:SetPoint("CENTER")
-
-	local size = UIParent:GetHeight() / mod.db.scale
-	SexyMapHudMap:SetWidth(size)
-	SexyMapHudMap:SetHeight(size)
-	HudMapCluster:SetHeight(size)
+	HudMapCluster:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 	HudMapCluster:SetWidth(size)
+	HudMapCluster:SetHeight(size)
+	HudMapCluster:SetScale(scale)
+
 	gatherCircle:SetWidth(size * 0.45)
 	gatherCircle:SetHeight(size * 0.45)
-	gatherLine:SetHeight((SexyMapHudMap:GetWidth() * 0.214) - 0.65)
+	gatherLine:SetHeight((size * 0.48) - 0.65)
+	playerDot:SetWidth(12)
+	playerDot:SetHeight(12)
 
-	HudMapCluster:SetScale(mod.db.scale)
-	playerDot:SetWidth(15)
-	playerDot:SetHeight(15)
+	local compassRadius = size * 0.48
+	for i = 1, #directions do
+		directions[i].radius = compassRadius
+	end
 
-	for k, v in ipairs(directions) do
-		v.radius = SexyMapHudMap:GetWidth() * 0.214
+	if HudMapCluster:IsShown() then
+		SexyMap:ApplyTemporaryScale(scale)
 	end
 end

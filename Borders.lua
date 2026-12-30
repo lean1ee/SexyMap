@@ -32,6 +32,29 @@ local blendModes = {
 	ADD = L["Add Blend (additive)"],
 }
 
+local classicTextures = {
+	[167062] = "interface\\addons\\sexymap\\media\\classic\\t_vfx_hero_circle.blp",
+	[240948] = "interface\\addons\\sexymap\\media\\classic\\lightning_new.blp",
+	[167138] = "interface\\addons\\sexymap\\media\\classic\\treantleaves.blp",
+	[165623] = "interface\\addons\\sexymap\\media\\classic\\aura_01.blp",
+	[187303] = "interface\\addons\\sexymap\\media\\classic\\swathsmallstones.blp",
+	[241004] = "interface\\addons\\sexymap\\media\\classic\\roguerune2.blp",
+	[249644] = "interface\\addons\\sexymap\\media\\classic\\ul_spinningroomrings_ring07.blp",
+	[527512] = "interface\\addons\\sexymap\\media\\classic\\deathwingfightsky_cloudsmask03.blp",
+	[536776] = "interface\\addons\\sexymap\\media\\classic\\deathwingfightsky_particlecloud.blp",
+	[130539] = "interface\\addons\\sexymap\\media\\classic\\icecrown_cloudsa02_mask01.blp",
+	[235378] = "interface\\addons\\sexymap\\media\\classic\\wintergrasp_cloudmask01.blp",
+	[130540] = "interface\\addons\\sexymap\\media\\classic\\icecrown_cloudsa02_mask02.blp",
+	[130444] = "interface\\addons\\sexymap\\media\\classic\\auchindoun_vortexcloud01.blp",
+	[235312] = "interface\\addons\\sexymap\\media\\classic\\deathsky_vortexcloud01.blp",
+	[130505] = "interface\\addons\\sexymap\\media\\classic\\galaxy_02.blp",
+	[130518] = "interface\\addons\\sexymap\\media\\classic\\hellfireplanet03.blp",
+	[130472] = "interface\\addons\\sexymap\\media\\classic\\bladesedgeplanet04.blp",
+	[130523] = "interface\\addons\\sexymap\\media\\classic\\hellfireplanet_red01.blp",
+	[130521] = "interface\\addons\\sexymap\\media\\classic\\hellfireplanet_blue01.blp",
+	[378269] = "interface\\addons\\sexymap\\media\\classic\\deepholmsky_nebula01.blp",
+}
+
 local presets, userPresets = {}, {}
 
 local function RotateTexture(self, inc, set)
@@ -545,7 +568,8 @@ local borderOptions = {
 			-- If true, assume it's a FileID and save it as a number.
 			if num then v = num end
 			tex.settings.texture = v
-			tex:SetTexture(v)
+			local texPath = sm.API.isForever and classicTextures[v] or v
+			tex:SetTexture(texPath)
 		end
 	},
 	header3 = {
@@ -970,7 +994,8 @@ do
 		else
 			tex:SetParent(Minimap)
 		end
-		tex:SetTexture(t.texture)
+		local texPath = sm.API.isForever and classicTextures[t.texture] or t.texture
+		tex:SetTexture(texPath)
 		tex:SetBlendMode(t.blendMode or "ADD")
 		tex:SetVertexColor(t.r or 1, t.g or 1, t.b or 1, t.a or 1)
 		tex:SetPoint("CENTER", Minimap, "CENTER", t.hNudge or 0, t.vNudge or 0)
@@ -1127,7 +1152,15 @@ function mod:UpdateBackdrop()
 		customBackdrop:Show()
 		customBackdrop:SetScale(mod.db.backdrop.scale or 1)
 		customBackdrop:SetAlpha(mod.db.backdrop.alpha or 1)
-		customBackdrop:SetBackdrop(mod.db.backdrop.settings)
+		local settings = mod.db.backdrop.settings
+		if sm.API.isForever and (classicTextures[settings.bgFile] or classicTextures[settings.edgeFile]) then
+			local bd = sm.core.deepCopyHash(settings)
+			bd.bgFile = classicTextures[bd.bgFile] or bd.bgFile
+			bd.edgeFile = classicTextures[bd.edgeFile] or bd.edgeFile
+			customBackdrop:SetBackdrop(bd)
+		else
+			customBackdrop:SetBackdrop(settings)
+		end
 		local t = mod.db.backdrop.textureColor
 		customBackdrop:SetBackdropColor(t.r or 0, t.g or 0, t.b or 0, t.a or 1)
 		t = mod.db.backdrop.borderColor
